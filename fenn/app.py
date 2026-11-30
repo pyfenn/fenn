@@ -1,4 +1,4 @@
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
@@ -7,6 +7,8 @@ from colorama import Fore, Style
 from fenn.exporter import Exporter
 from fenn.keystore import KeyStore
 from fenn.logging import logger, original_print, redirect_prints, restore_prints
+from fenn.notification.notifier import Notifier
+from fenn.notification.service import Service
 from fenn.parser import Parser
 from fenn.reproducibility import generate_session_id
 
@@ -34,6 +36,7 @@ class Fenn:
         self._parser: Parser = Parser()
         self._keystore: KeyStore = KeyStore()
         self._exporter: Exporter = Exporter()
+        self._notifier: Notifier = Notifier()
 
         # DISCLAIMER:
         # This class is the base class for all Fenn applications.
@@ -107,6 +110,10 @@ class Fenn:
             )
 
         redirect_prints()
+        entrypoint_name = getattr(self._entrypoint_fn, "__name__", "unknown")
+        self._notifier.notify(
+            f"Application starting from entrypoint: {entrypoint_name}"
+        )
         try:
             Exporter().configure(self._args)
 
@@ -115,16 +122,38 @@ class Fenn:
 
             # System startup message
             logger.info(
-                f"Application starting from entrypoint: {self._entrypoint_fn.__name__}"  # ty: ignore[unresolved-attribute]
+                f"Application starting from entrypoint: {entrypoint_name}"
             )
 
             # Execute user function
             result = self._entrypoint_fn(self._args)
+            self._notifier.notify(
+                f"Application completed successfully: {entrypoint_name}"
+            )
             return result
-
+        except BaseException as e:
+            self._notifier.notify(
+                f"Application failed in entrypoint {entrypoint_name}: {e}"
+            )
+            raise
         finally:
             restore_prints()
             logger.close()
+
+    @property
+    def notifier(self) -> Notifier:
+        """Access the application's notification manager."""
+        return self._notifier
+
+    def register_notification_service(self, service: Service | type[Service]) -> None:
+        """Register a notification service (e.g. Discord, Slack, Telegram)."""
+        self._notifier.add_service(service)
+
+    def register_notification_services(
+        self, services: Iterable[Service | type[Service]]
+    ) -> None:
+        """Register multiple notification services."""
+        self._notifier.add_services(services)
 
     def disable_disclaimer(self) -> None:
         """Suppress the startup banner printed before each run."""

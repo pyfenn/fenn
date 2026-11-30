@@ -14,41 +14,61 @@ class Notifier:
 
     def add_services(
         self,
-        services: Iterable[type[Service]],
+        services: Iterable[Service | type[Service]],
     ) -> None:
         """
         Add a list of notification services.
 
         Example:
-            app.register_notification_services([Discord, Telegram])
+            app.register_notification_services([Discord("https://..."), Telegram("token", "chat_id")])
         """
 
-        for service_cls in services:
-            self.add_service(service_cls)
+        for service in services:
+            self.add_service(service)
 
-    def add_service(self, service: type[Service]) -> None:
+    def add_service(self, service: Service | type[Service]) -> None:
         """Add a notification service.
 
         Args:
-            service: A service implementing the Service interface.
+            service: A Service instance or a Service class implementing the Service interface.
         """
-        self._services.append(service())
+        if isinstance(service, Service):
+            self._services.append(service)
+        elif isinstance(service, type) and issubclass(service, Service):
+            self._services.append(service())
+        else:
+            raise TypeError(
+                f"Expected a Service instance or subclass, got {type(service).__name__}"
+            )
 
-    def remove_service(self, service: type[Service]) -> None:
+    def remove_service(self, service: Service | type[Service]) -> None:
         """Remove a notification service.
 
         Args:
-            service: The service to remove.
+            service: The service instance or class to remove.
 
         Raises:
             ValueError: If the service is not found.
         """
-        try:
-            self._services.remove(service())
-        except ValueError as err:
-            raise ValueError(
-                f"Service {service.__name__} not found in services list"
-            ) from err
+        if isinstance(service, Service):
+            try:
+                self._services.remove(service)
+            except ValueError as err:
+                raise ValueError(
+                    f"Service {service.__class__.__name__} not found in services list"
+                ) from err
+        elif isinstance(service, type) and issubclass(service, Service):
+            to_remove = [s for s in self._services if isinstance(s, service)]
+            if not to_remove:
+                raise ValueError(
+                    f"Service {service.__name__} not found in services list"
+                )
+            for s in to_remove:
+                self._services.remove(s)
+        else:
+            raise TypeError(
+                f"Expected a Service instance or subclass, got {type(service).__name__}"
+            )
 
     def notify(self, message: str) -> None:
         """Send notification to all registered services.

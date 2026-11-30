@@ -53,8 +53,18 @@ class Parser:
 
         # File exists → load YAML
         with open(self._config_file) as f:
-            self._args = yaml.safe_load(f)
-            self._args["project"] = self._config_file.stem
+            data = yaml.safe_load(f)
+
+        if data is None:
+            data = {}
+        elif not isinstance(data, dict):
+            raise ValueError(
+                f"Configuration file {self._config_file} must contain a mapping/dictionary, "
+                f"got {type(data).__name__}."
+            )
+
+        self._args = data
+        self._args["project"] = self._config_file.stem
 
         return self._args
 

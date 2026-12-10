@@ -349,7 +349,9 @@ def _download_template(template_name: str, target_dir: Path, force: bool) -> Non
                             parents=True, exist_ok=True
                         )
                         continue
-                    dest_path = target_dir / relative_path
+                    dest_path = (target_dir / relative_path).resolve()
+                    if not dest_path.is_relative_to(target_dir):
+                        raise TemplateError(f"Malicious path traversal detected in zip archive: {relative_path}")
                     dest_path.parent.mkdir(parents=True, exist_ok=True)
                     with zip_ref.open(file_path) as source:
                         dest_path.write_bytes(source.read())
